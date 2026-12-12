@@ -53,3 +53,28 @@ def predict(model, diffusion: Diffusion, x: torch.Tensor, t: torch.Tensor, y: to
         a, s = diffusion._coef(diffusion.sqrt_ab, t, x), diffusion._coef(diffusion.sqrt_1m_ab, t, x)
         eps = (x - a * x0) / s                              # keep x0 and eps consistent with x after clipping
     return x0, eps
+
+
+@torch.no_grad()
+def sample(model, diffusion: Diffusion, shape: tuple[int, ...], generator: torch.Generator, steps: int | None = None,
+           eta: float = 0.0, y: torch.Tensor | None = None, guidance: float = 1.0, clip: float | None = None,
+           return_trajectory: bool = False):
+    """Draw ``shape[0]`` samples. With ``return_trajectory`` also returns ``[steps + 1, *shape]``, noise first."""
+    was_training = model.training
+    model.eval()
+    ab = diffusion.schedule.alpha_bar.float()
+    sequence = step_sequence(diffusion.T, steps or diffusion.T)
+    x = torch.randn(shape, generator=generator)
+    trajectory = [x.clone()]
+    for i, t in enumerate(sequence):
+        t_batch = torch.full((shape[0],), t, dtype=torch.long)
+        x0, eps = predict(model, diffusion, x, t_batch, y, guidance, clip)
+        ab_t = ab[t]
+        ab_s = ab[sequence[i + 1]] if i + 1 < len(sequence) else torch.tensor(1.0)
+        sigma = eta * torch.sqrt((1 - ab_s) / (1 - ab_t)) * torch.sqrt(1 - ab_t / ab_s)
+        x = ab_s.sqrt() * x0 + torch.sqrt((1 - ab_s - sigma ** 2).clamp(min=0)) * eps
+        if sigma > 0:
+            x = x + sigma * torch.randn(shape, generator=generator)
+        trajectory.append(x.clone())
+    model.train(was_training)
+    return (x, torch.stack(trajectory)) if return_trajectory else x
