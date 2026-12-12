@@ -1,0 +1,16 @@
+{
+  "name": "diffusion-viewer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Scrub from pure noise to a finished sample, for digits and for 2-D point sets",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "tsc -p . && node --test dist/test/*.test.js",
+    "data": "cp ../results/viewer_data.json data.json"
+  },
+  "devDependencies": {
+    "@types/node": ">=20",
+    "typescript": ">=5.4"
+  }
+}
