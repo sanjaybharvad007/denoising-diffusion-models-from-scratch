@@ -243,3 +243,222 @@ The same model and training recipe, on 71, 287 and all 1,438 training digits.
 Same training runs, different weights at sampling time. Averaging lowers the Fréchet distance by 2.0 on average and narrows the spread across seeds from 3.6 to 0.8. The ranges touch at 12.1, so with three seeds this is suggestive only. Class accuracy and diversity are unchanged.
 
 ---
+
+## 5. What did not work
+
+The full log is in [`docs/EXPERIMENT_LOG.md`](docs/EXPERIMENT_LOG.md).
+
+- **The first point-set model was far worse than a Gaussian blob.** Sampling diverged: with noise prediction under the cosine schedule, the first sampling step divides by a number near zero. Bounding the estimated clean sample to the data's known range fixed it. §4.5 later measured the cause.
+- **After that fix the model was still no better than the Gaussian baseline** (MMD ×1000 of 22 against 18 on the rings). An MLP fed raw coordinates learns smooth functions first; thin rings and square edges need sharp ones. Adding sines and cosines of the input at five frequencies, a larger batch, and ten times more steps brought it to 0.18.
+- **The first quality metric could not see the problem.** Sliced Wasserstein distance scored a blob at 65 and the true distribution at 15, a ratio of four, and barely penalised blurred rings. A narrow-kernel MMD separates the final model from the blob by a factor of about 100. Both are reported; conclusions use MMD.
+- **Evaluating point sets with 50 deterministic steps** made a well-trained model look mediocre. The model was fine; the sampler was the bottleneck (§4.3). Point-set evaluation now uses ancestral sampling with all steps.
+- **Guidance was expected to improve Fréchet distance at moderate scales**, as it does in large text-to-image models. It did not at any scale above 1 (§4.4).
+- **Predicting noise was expected to be clearly best**, as the standard choice. It is best on one metric by a margin inside the seed range (§4.2).
+
+---
+
+## 6. Limitations
+
+- **Tiny images.** 8×8 greyscale digits are far from the regime diffusion models are used in. Findings about architecture, schedules and guidance at this scale are a demonstration of mechanisms, not a prediction about large models. The guidance result in particular is known to differ at scale (§4.4).
+- **Three seeds per setting.** Tables show the range. No significance tests. Several comparisons (§4.2 targets, §4.7 averaging) are inside or at the edge of the seed range and are described that way.
+- **The judge is small and in-domain.** Class accuracy and Fréchet distance come from a classifier trained on the same 1,438 digits as the generators. They measure agreement with that classifier's view of the data. No human evaluation was done.
+- **Fréchet distance on few samples is biased and noisy.** Run-level scores use 1,000 samples against 359 held-out digits; the sweeps use 500. Two random halves of the real training set score 13.8 against each other while a training subset scores 9.4 against the held-out set, which shows how much the estimate moves. Comparisons are made only within an experiment, at equal sample counts.
+- **"Close copies" depends on a distance and a threshold.** Euclidean distance in pixel space, with a threshold set at the 5th percentile for real data. On larger images pixel distance is a poor measure of similarity.
+- **Short training.** 2,000 steps for digits. Longer training could change the ranking of targets and would be expected to increase memorisation at small data sizes.
+- **One architecture and one `T`.** No sweep over model size, which is the other half of the memorisation question, and no test of other step counts in training.
+- **Uniform loss weighting only.** Much of the practical difference between prediction targets comes from how the loss is weighted across noise levels; that was not varied.
+- **Samplers.** Only first-order DDIM and ancestral sampling. No higher-order solvers, which are what make very few steps work in practice.
+
+---
+
+## 7. Reproducing
+
+Requirements: Python 3.10 or later, PyTorch, scikit-learn (for the digits), matplotlib, pytest. No GPU, no downloads.
+
+```bash
+pip install -r requirements.txt
+
+python -m diffusion all        # train 39 runs, run 11 experiments, write figures and tables
+python -m diffusion list       # score of every run
+```
+
+`all` takes under an hour on two cores: 73 CPU-minutes of training and about 13 minutes of analysis. Each stage can be run alone and training is cached per run:
+
+```bash
+python -m diffusion train --only points         # one sweep
+python -m diffusion analyze --only guidance     # one experiment
+python -m diffusion report                      # figures, tables.md, summary.json, viewer data
+```
+
+**Generating digits without training anything.** The seed-0 baseline model is committed under `results/models/`:
+
+```bash
+python scripts/generate.py --digit 7 --count 5 --guidance 2 --steps 20
+```
+
+```
+5 samples of the digit 7: 20 steps, guidance 2, eta 0
+
+    ::%%@@@@++         ##@@%%@@--         ..%%@@@@@@..       --%%@@@@%%--       ..**##%%@@**
+    %%%%**@@++         ++++==@@::         ++**==##%%         ##%%**%%##         **%%**##@@**
+    --  ::@@::             ++%%--         ..    %%==         ==....@@::         **::  **##
+      ::##@@==         ..##@@@@**           ..++@@--           ..**##           --  ..%%::
+    **@@@@@@++         ##@@**::           **@@@@@@++         **@@@@@@==           ::####..
+  ..++%%%%==           ::@@--             --**@@..           --@@##==..           **@@++..
+    ..@@==             ==%%                 ##**             ..%%--               ****
+    ==@@               @@--               ::@@::             ++##                 ##::
+
+the judge classifier reads them as: 7 7 7 7 7  (5 of 5 as requested)
+```
+
+**Expect small differences if you retrain.** Runs are seeded and single-threaded, which makes them repeatable on one machine. Across machines and PyTorch versions low-order bits differ and scores move slightly; see [`docs/REPRODUCING.md`](docs/REPRODUCING.md).
+
+**Docker.** `docker build -t diffusion . && docker run --rm -v "$PWD/results:/work/results" diffusion`. The Dockerfile has not been built; the environment this was developed in has no Docker daemon.
+
+---
+
+## 8. Repository layout
+
+```
+diffusion/
+  data.py              four 2-D point sets; digits with a fixed train/held-out split
+  schedules.py         linear and cosine noise schedules
+  process.py           forward noising; eps, x0 and v targets and conversions between them
+  models.py            MLP with Fourier features; U-Net with step and class conditioning
+  samplers.py          one update rule for DDIM and ancestral sampling; guidance; clipping
+  train.py             training loop, weight averaging, run configs, saving and loading
+  metrics.py           MMD, sliced Wasserstein, judge classifier, Fréchet distance, copy detection
+  evaluate.py          generate and score
+  model_defaults.py    training budgets for digits and points
+  registry.py          the 39 runs
+  runner.py            parallel, cached execution
+  store.py             SQLite store for runs and measurements
+  stats.py             summaries over seeds
+  experiments/         the eleven experiments, E1–E11
+  report/              figures, tables, viewer export
+  cli.py               python -m diffusion {train,analyze,report,all,list}
+tests/                 72 tests
+scripts/
+  generate.py          sample digits from the shipped model, in the terminal
+viewer/                TypeScript page for scrubbing from noise to sample
+results/
+  figures/             the seven figures in this README
+  tables.md            every table, generated
+  summary.json         every measurement, machine-readable
+  results.sqlite       the same plus sample images, queryable
+  models/              baseline digit model, one point-set model, the judge
+docs/
+  METHODS.md           exact definitions
+  EXPERIMENT_LOG.md    what was tried, in order
+  REPRODUCING.md       timings, determinism, how to extend
+```
+
+---
+
+## 9. The library
+
+**Noise a sample and recover it.**
+
+```python
+import torch
+from diffusion.process import Diffusion, DiffusionConfig
+
+d = Diffusion(DiffusionConfig(T=200, schedule="cosine", target="v"))
+x0, eps = torch.randn(4, 1, 8, 8), torch.randn(4, 1, 8, 8)
+t = torch.tensor([10, 50, 120, 199])
+x_t = d.q_sample(x0, t, eps)
+x0_hat, eps_hat = d.to_x0_eps(x_t, t, d.target(x0, t, eps))     # exact when given the true target
+```
+
+**Train a model.**
+
+```python
+from diffusion.data import DataConfig
+from diffusion.train import RunConfig, TrainConfig, train
+
+result = train(RunConfig("demo", DataConfig("rings"), train=TrainConfig(steps=3000, batch=512, label_dropout=0.0)))
+result["scores"]["mmd"]        # model, floor and Gaussian baseline
+```
+
+**Sample from a trained model, any way you like.**
+
+```python
+from diffusion.samplers import sample
+from diffusion.train import load
+
+model, diffusion, _ = load("results/models/digits")
+sevens = sample(model, diffusion, (16, 1, 8, 8), torch.Generator().manual_seed(0),
+                steps=20, eta=0.0, y=torch.full((16,), 7), guidance=1.5, clip=1.0)
+```
+
+`steps` is how many of the 200 training steps to visit, `eta` moves between DDIM (0) and ancestral (1), `guidance` is the classifier-free scale.
+
+**Query results.**
+
+```python
+from diffusion.store import Store
+
+store = Store("results/results.sqlite")
+store.get("guidance", "digits")
+store.query("SELECT name FROM runs WHERE sweep = 'data_size'")
+```
+
+**Design decisions:**
+
+- *One sampler function.* DDIM and ancestral sampling are the same update with a different `eta`, so they cannot drift apart in implementation.
+- *Targets are a property of the process, not the sampler.* Every sampler works in terms of the implied clean sample and noise, so adding a target touches one file.
+- *A sampler test with a perfect denoiser.* A stand-in network that knows the data is a single point must make every sampler, target and step count land on that point. This catches sign and indexing errors that would otherwise only show up as slightly worse samples.
+- *Metrics come with yardsticks.* Every score is stored next to what real data scores and what a trivial baseline scores.
+- *Experiments write to a store; figures only read from it.*
+- *Cached training refuses stale configs.*
+
+---
+
+## 10. Denoising viewer
+
+A single page with one slider that runs from pure noise to the finished sample. It shows ten digits, one per class, or a cloud of 400 points beside true samples.
+
+```bash
+make viewer        # builds, copies results/viewer_data.json, serves on http://localhost:8000
+```
+
+Written in TypeScript with no runtime dependencies. The page computes only layout and two progress read-outs; its pure functions are tested under Node.
+
+---
+
+## 11. Testing
+
+```bash
+make test           # 72 Python tests, about a minute and a half
+make viewer-test    # 7 TypeScript tests
+make lint           # pyflakes
+```
+
+What the tests pin down:
+
+- **Process**: noised samples have the scheduled mean and variance; for all three targets, the true target converts back to the exact clean sample and noise; schedules decrease monotonically from clean to noise.
+- **Samplers**: with a perfect denoiser every sampler lands on the data for every target at 3, 20 and 100 steps; DDIM is deterministic given the noise; guidance at scale 0 equals the unconditional prediction and scales linearly; clipped estimates still explain the input exactly.
+- **Metrics**: Fréchet distance matches closed forms for a mean shift and a scaling; MMD sees a blur that sliced Wasserstein nearly misses; real held-out digits score 5% close copies and the training set scores 100%; uniform noise scores below 30% class accuracy.
+- **Training**: same seed, same history; the loss of a perfect denoiser is zero; a small point model beats the Gaussian baseline; a saved run reloads to the same score.
+- **Pipeline**: all 39 runs in miniature, all eleven experiments, the report.
+- **Shipped results**: the committed models reproduce their stored scores, the committed judge equals a freshly trained one, and every figure appears in this README.
+
+Continuous integration (`.github/workflows/ci.yml`) runs lint and both suites on every push.
+
+---
+
+## 12. References
+
+- Sohl-Dickstein, Weiss, Maheswaranathan, Ganguli. *Deep Unsupervised Learning using Nonequilibrium Thermodynamics.* ICML 2015. [arXiv:1503.03585](https://arxiv.org/abs/1503.03585)
+- Ho, Jain, Abbeel. *Denoising Diffusion Probabilistic Models.* NeurIPS 2020. [arXiv:2006.11239](https://arxiv.org/abs/2006.11239)
+- Song, Meng, Ermon. *Denoising Diffusion Implicit Models.* ICLR 2021. [arXiv:2010.02502](https://arxiv.org/abs/2010.02502)
+- Nichol, Dhariwal. *Improved Denoising Diffusion Probabilistic Models.* ICML 2021. [arXiv:2102.09672](https://arxiv.org/abs/2102.09672)
+- Ho, Salimans. *Classifier-Free Diffusion Guidance.* 2022. [arXiv:2207.12598](https://arxiv.org/abs/2207.12598)
+- Salimans, Ho. *Progressive Distillation for Fast Sampling of Diffusion Models.* ICLR 2022. [arXiv:2202.00512](https://arxiv.org/abs/2202.00512)
+- Saharia et al. *Photorealistic Text-to-Image Diffusion Models with Deep Language Understanding* (Imagen). NeurIPS 2022. [arXiv:2205.11487](https://arxiv.org/abs/2205.11487)
+- Carlini et al. *Extracting Training Data from Diffusion Models.* USENIX Security 2023. [arXiv:2301.13188](https://arxiv.org/abs/2301.13188)
+- Heusel et al. *GANs Trained by a Two Time-Scale Update Rule Converge to a Local Nash Equilibrium* (FID). NeurIPS 2017. [arXiv:1706.08500](https://arxiv.org/abs/1706.08500)
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
