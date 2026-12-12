@@ -1,0 +1,73 @@
+{
+ "config": {
+  "name": "digits-eps-cosine-s0",
+  "data": {
+   "dataset": "digits",
+   "fraction": 1.0,
+   "seed": 0
+  },
+  "model": {
+   "width": 32,
+   "seed": 0
+  },
+  "diffusion": {
+   "T": 200,
+   "schedule": "cosine",
+   "target": "eps"
+  },
+  "train": {
+   "steps": 2000,
+   "batch": 128,
+   "lr": 0.001,
+   "ema": 0.995,
+   "label_dropout": 0.1,
+   "log_every": 250,
+   "eval_samples": 1000,
+   "seed": 0
+  }
+ },
+ "history": [
+  {
+   "step": 250,
+   "loss": 0.23168969285488128
+  },
+  {
+   "step": 500,
+   "loss": 0.16226080682873725
+  },
+  {
+   "step": 750,
+   "loss": 0.14957803446054457
+  },
+  {
+   "step": 1000,
+   "loss": 0.1412914518713951
+  },
+  {
+   "step": 1250,
+   "loss": 0.13721112230420113
+  },
+  {
+   "step": 1500,
+   "loss": 0.13292507579922677
+  },
+  {
+   "step": 1750,
+   "loss": 0.13132231122255325
+  },
+  {
+   "step": 2000,
+   "loss": 0.12883259665966035
+  }
+ ],
+ "scores": {
+  "class_accuracy": 0.9679999947547913,
+  "frechet": 11.312720673807235,
+  "diversity_ratio": 0.9339048641161861,
+  "close_copies": 0.02500000037252903,
+  "nearest_train_median": 2.1929914951324463
+ },
+ "params": 238337,
+ "train_size": 1438,
+ "seconds": 117.8
+}
