@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diffusion: from noise to sample</title>
+<style>
+  :root { --ink: #191919; --muted: #666666; --line: #e6e6e6; --blue: #257de0; --bg: #fbfbfc; }
+  body { font: 15px/1.5 system-ui, sans-serif; color: var(--ink); background: var(--bg); max-width: 960px; margin: 0 auto; padding: 24px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p { margin: 6px 0 12px; }
+  .muted { color: var(--muted); }
+  select { font: inherit; padding: 4px 8px; }
+  figure { margin: 0; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+  svg { width: 100%; height: auto; display: block; }
+  .frame { fill: none; stroke: var(--line); }
+  .label { font-size: 11px; fill: var(--muted); }
+  .dot { fill: var(--blue); }
+  .dot.truth { fill: var(--ink); }
+  input[type=range] { width: 100%; margin: 16px 0 4px; }
+  .ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+  <h1>From noise to sample</h1>
+  <p class="muted">A diffusion model starts from random noise and removes a little of it at every step. Drag the slider to watch.</p>
+  <p><label>Show <select id="mode"></select></label></p>
+  <figure><svg id="stage" viewBox="0 0 800 120" role="img" aria-label="Samples at the selected step of denoising"></svg></figure>
+  <input id="slider" type="range" min="0" max="1" step="1" value="0" aria-label="Denoising step">
+  <div class="ends"><span>pure noise</span><span>finished sample</span></div>
+  <p id="status">Loading…</p>
+  <script type="module" src="dist/src/main.js"></script>
+</body>
+</html>
