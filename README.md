@@ -102,3 +102,144 @@ A generator that replayed its training set would score 100% on class accuracy, 8
 **Study design.** Three seeds per setting; tables give the mean with the lowest and highest seed in brackets.
 
 ---
+
+## 4. Results
+
+### 4.1 Point sets: checking the implementation against known answers
+
+![True and generated point sets](results/figures/fig2_point_sets.png)
+
+MMD ×1000 to 4,000 fresh true samples, ancestral sampling with all 200 steps:
+
+| Set | Model | Floor (true vs true) | Gaussian fit |
+|---|---:|---:|---:|
+| Two moons | 0.10 (0.09–0.12) | −0.19 | 32.6 |
+| Two rings | 0.18 (0.15–0.20) | −0.15 | 18.9 |
+| Eight Gaussians | 0.23 (0.20–0.24) | 0.03 | 77.5 |
+| Checkerboard | 0.07 (0.01–0.11) | −0.02 | 11.4 |
+
+The model is 100 to 340 times closer to the data than the no-structure baseline and within a few tenths of the floor. The floor is one draw of an unbiased estimator and can be negative; a model score near it means the two sample sets cannot be told apart at this size.
+
+The bottom row of the figure shows the same models sampled with 10 deterministic steps. The shapes are recognisable and wrong in detail: filaments bridge the two moons, the rings blur into each other, the squares lose their edges. §4.3 quantifies this.
+
+### 4.2 Prediction target and noise schedule
+
+![Targets and schedules](results/figures/fig5_targets.png)
+
+| Network predicts | Schedule | Judged as class, % | Fréchet distance | Diversity ratio | Close copies, % |
+|---|---|---:|---:|---:|---:|
+| noise | cosine | 96.7 (96.5–96.8) | 11.6 (11.3–12.1) | 0.93 (0.93–0.93) | 2.7 (2.5–2.8) |
+| noise | linear | 96.7 (96.3–97.2) | 12.7 (12.3–13.3) | 0.91 (0.90–0.91) | 1.7 (1.5–2.0) |
+| velocity | cosine | 98.4 (98.3–98.4) | 12.2 (11.9–12.8) | 0.89 (0.89–0.90) | 3.1 (2.7–3.4) |
+| velocity | linear | 98.4 (98.3–98.5) | 13.3 (13.2–13.3) | 0.87 (0.87–0.88) | 2.2 (2.0–2.4) |
+| clean image | cosine | 98.7 (98.6–98.8) | 12.9 (12.3–13.7) | 0.87 (0.86–0.87) | 6.1 (5.6–6.5) |
+| clean image | linear | 99.0 (98.8–99.1) | 13.5 (13.2–13.9) | 0.83 (0.83–0.84) | 5.3 (4.5–5.9) |
+
+**Schedule.** Cosine gives a lower Fréchet distance than linear for every target. For noise and velocity the seed ranges do not overlap; for clean-image prediction they do.
+
+**Target.** The three sit on a line from "varied" to "recognisable". Noise prediction has the highest diversity (0.93) and the lowest class accuracy (96.7%, just under the 97.5% of real digits). Clean-image prediction has the lowest diversity (0.83–0.87), the highest class accuracy (99%), and about twice as many close copies. Velocity is in between on every column. Samples that are read as their class *more* often than real digits are is not a sign of higher quality: real handwriting includes ambiguous digits, and a model that never produces one is missing part of the distribution.
+
+On Fréchet distance, noise prediction under the cosine schedule is best on average, and its range overlaps with velocity's. This study does not separate them.
+
+### 4.3 Sampling: how many steps, and which sampler
+
+![Sampler comparison](results/figures/fig3_samplers.png)
+
+Baseline digit models, 500 samples per setting:
+
+| Steps | DDIM: Fréchet | DDIM: diversity | Ancestral: Fréchet | Ancestral: diversity |
+|---:|---:|---:|---:|---:|
+| 5 | 21.8 (21.4–22.2) | 0.76 | 28.0 (26.7–29.0) | 0.62 |
+| 10 | 15.5 (15.4–15.7) | 0.85 | 20.2 (19.8–20.5) | 0.74 |
+| 20 | 13.7 (13.4–13.9) | 0.90 | 13.1 (12.6–13.3) | 0.82 |
+| 50 | 13.1 (12.6–13.3) | 0.93 | 11.2 (10.9–11.4) | 0.86 |
+| 100 | 12.9 (12.4–13.2) | 0.94 | 10.3 (9.9–10.6) | 0.86 |
+| 200 | 12.8 (12.3–13.1) | 0.94 | 10.8 (10.7–10.9) | 0.87 |
+
+**Diminishing returns set in at 20 steps.** For DDIM, going from 5 to 20 steps improves Fréchet distance by 8.1; going from 20 to 200 improves it by 0.9. A tenfold saving in compute costs very little.
+
+**The two samplers cross.** At 5 and 10 steps DDIM is clearly better. From 20 steps up, ancestral sampling is better, and at 100 steps its Fréchet distance of 10.3 is within one point of what real digits score (9.4). The usual explanation is that fresh noise lets later steps correct errors made by earlier ones, which helps when there are enough later steps and hurts when there are not.
+
+**Ancestral samples are less varied at every step count** (0.87 against 0.94 at 200 steps) and are read as their class more often (98.3% against 96.9%). Ancestral sampling's better Fréchet distance does not come from covering the data more widely.
+
+**Too few steps reduces variety.** At 5 steps both samplers produce digits that the judge reads as the requested class more than 99% of the time, with 62–76% of the real variation. The samples collapse towards a typical digit of each class.
+
+**The point sets agree, more sharply.** Mean MMD ×1000 over the four sets:
+
+| Steps | 5 | 10 | 20 | 50 | 100 | 200 |
+|---|---:|---:|---:|---:|---:|---:|
+| DDIM | 24.7 | 5.7 | 2.5 | 0.88 | 0.52 | 0.41 |
+| Ancestral | 29.4 | 3.6 | 1.1 | 0.35 | 0.08 | 0.01 |
+
+Ancestral sampling keeps improving to the floor. DDIM levels off around 0.4 even with all 200 steps: on distributions with sharp edges, the deterministic sampler leaves a residual error that more steps do not remove. Per-set numbers are in [`results/tables.md`](results/tables.md).
+
+### 4.4 Classifier-free guidance
+
+![Guidance sweep](results/figures/fig4_guidance.png)
+
+| Scale | Judged as class, % | Fréchet distance | Diversity ratio | Close copies, % |
+|---:|---:|---:|---:|---:|
+| 0 (label ignored) | 12.0 (11.8–12.2) | 31.7 (30.4–33.5) | 1.29 | 0.1 |
+| 1 (plain conditional) | 97.3 (97.0–97.6) | 13.1 (12.6–13.3) | 0.93 | 1.7 |
+| 1.5 | 99.9 (99.8–100) | 18.0 (17.7–18.1) | 0.85 | 5.0 |
+| 2 | 100 (100–100) | 26.6 (25.7–27.7) | 0.81 | 6.7 |
+| 3 | 100 (100–100) | 39.1 (37.4–42.0) | 0.79 | 6.5 |
+| 5 | 100 (100–100) | 50.3 (46.7–56.6) | 0.81 | 4.8 |
+
+At scale 0 the label is ignored and class accuracy is at chance, as it should be. Scale 1 is the best on Fréchet distance. Everything above it buys class accuracy that was already near its ceiling, and pays with distance to the real distribution: double at scale 2, nearly four times at scale 5.
+
+This looks different from the usual picture in large text-to-image models, where moderate guidance improves FID. The plain conditional model here already matches its condition 97% of the time, so there is little for guidance to fix. In a model where the unguided samples often ignore the prompt, the same mechanism has something to gain. What this experiment does show is the cost side: every increase in scale reduced variety or moved samples away from real data.
+
+The right-hand panel of the figure at the top of this page shows scale 3: clean, bold, and more alike.
+
+### 4.5 Where each prediction target is accurate
+
+All three targets can be converted to an estimate of the clean image. Scoring that estimate on held-out digits at each noise level puts them in one unit.
+
+![Error in the recovered image by noise level](results/figures/fig7_error_by_noise.png)
+
+| Noise share of the input | Noise prediction | Clean-image prediction | Velocity prediction |
+|---:|---:|---:|---:|
+| 0% | 0.0001 | 0.0033 | 0.0001 |
+| 26% | 0.052 | 0.052 | 0.051 |
+| 76% | 0.130 | 0.124 | 0.125 |
+| 97% | 0.197 | 0.168 | 0.168 |
+| 100% | 0.756 (0.712–0.807) | 0.179 | 0.183 |
+
+Across the middle of the range the three are within a few percent of each other. They differ at the ends, in the way the algebra predicts:
+
+- **Nearly clean input.** Clean-image prediction is more than 20 times worse (0.0033 against about 0.0001). The input already *is* the answer; a network predicting noise only has to output something small, while one predicting the image has to reproduce its input through a U-Net.
+- **Pure noise.** Noise prediction is four times worse. Recovering the image from a noise estimate divides by `√ᾱ_t`, which is close to zero here, so any error is amplified.
+- **Velocity** matches the better of the two at both ends, which is what it was designed for.
+
+### 4.6 Memorisation
+
+The same model and training recipe, on 71, 287 and all 1,438 training digits.
+
+![Memorisation against training-set size](results/figures/fig6_memorisation.png)
+
+| Training digits | Close copies, % | Median distance to nearest training digit | Judged as class, % | Fréchet distance | Diversity ratio | Final training loss |
+|---:|---:|---:|---:|---:|---:|---:|
+| 71 | 97.6 (96.4–98.3) | 0.79 | 100 (100–100) | 38.0 (34.4–42.4) | 0.73 | 0.044 |
+| 287 | 24.8 (23.2–27.5) | 2.02 | 98.8 (98.2–99.1) | 15.9 (13.8–18.2) | 0.85 | 0.102 |
+| 1,438 | 2.7 (2.5–2.8) | 2.18 | 96.7 (96.5–96.8) | 11.6 (11.3–12.1) | 0.93 | 0.128 |
+| *real held-out digits* | *5.0* | *2.12* | *97.5* | *9.4* | *1.00* | |
+
+**With 71 digits the model reproduces its training set.** The figure shows ten generated digits above the closest training digit to each: they are the same images with slight noise. A median distance of 0.79 compares with 2.12 for real held-out digits.
+
+**With 1,438 it does not.** 2.7% close copies is below the 5% that fresh real digits score, and the median distance to the training set (2.18) is slightly larger than for real digits. The right-hand pairs in the figure are the same digit class in a similar style, and visibly different images.
+
+**The transition is gradual.** At 287 digits a quarter of samples are near-copies.
+
+**Three of the five columns reward the memorising model.** It has the best class accuracy and the lowest training loss in the study. Only the copy metric and the Fréchet distance to *held-out* data expose it, and the Fréchet distance does so only because the 71 digits cover the distribution poorly. A model that memorised a large training set would pass that too (§3: replaying all 1,438 training digits scores 8.2). Measuring distance to the training set directly is the only check here that would always catch it.
+
+### 4.7 Weight averaging
+
+| Sampling weights | Judged as class, % | Fréchet distance | Diversity ratio |
+|---|---:|---:|---:|
+| Moving average | 96.7 (96.5–96.8) | 11.6 (11.3–12.1) | 0.93 |
+| Raw | 96.7 (96.4–97.0) | 13.6 (12.1–15.7) | 0.92 |
+
+Same training runs, different weights at sampling time. Averaging lowers the Fréchet distance by 2.0 on average and narrows the spread across seeds from 3.6 to 0.8. The ranges touch at 12.1, so with three seeds this is suggestive only. Class accuracy and diversity are unchanged.
+
+---
